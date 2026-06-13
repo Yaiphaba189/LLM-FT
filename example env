@@ -1,0 +1,14 @@
+# .env template for production
+
+# Hugging Face token for downloading models
+HF_XET_HIGH_PERFORMANCE=1
+
+# Server configuration
+PORT=8000
+HOST=0.0.0.0
+LOG_LEVEL=info
+
+# Model configuration
+MODEL_NAME=TinyLlama/TinyLlama-1.1B-Chat-v1.0
+ADAPTER_PATH=adapters/domain_adapter
+DB_PATH=chroma_db/
