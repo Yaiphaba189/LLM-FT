@@ -1,75 +1,51 @@
-# Domain-Adaptive Context-Aware LLM API
+# LLM fine-tuning with LoRA
 
-This project provides a complete end-to-end pipeline for domain adaptation and Context-Aware (RAG) Generation using Large Language Models. The pipeline handles data preparation, vector database construction, LoRA-based PEFT training, evaluation, and serving via a production-grade FastAPI application.
+Fine-tunes TinyLlama 1.1B into a small coding assistant with LoRA, and includes a Streamlit chat app to try the result. The trained adapter is in this repository, so you can run the app without training first.
 
-## Architecture
+## Training run
 
-1. **Configuration**: Managed globally via `pydantic-settings` through `src.config`.
-2. **Data Preparation** (`src/data_prep.py`): Formats raw educational instruction pairs into a standard dataset.
-3. **Context DB** (`src/context_framework.py`): Parses diverse documents and builds a Chroma vector store for RAG inference.
-4. **Fine-tuning** (`src/train_peft.py`): Uses `peft` (LoRA) and `trl` (SFTTrainer) to fine-tune the LLM effectively on domain data.
-5. **Evaluation** (`src/evaluate.py`): Assesses the fine-tuned model against test sets using the ROUGE metric.
-6. **API Server** (`src/api_server.py`): Robust FastAPI server with CORS, lifespan management, and context-retrieval injected during inference.
+| Setting | Value |
+| --- | --- |
+| Base model | `TinyLlama/TinyLlama-1.1B-Chat-v1.0` |
+| Data | [`code_alpaca_20k.json`](data/code_alpaca_20k.json), 20,022 instruction and answer pairs |
+| LoRA | rank 16, alpha 32, dropout 0.05, on `q_proj` and `v_proj` |
+| Length | 100 steps, about 4% of one pass through the data |
+| Training loss | 1.24 at step 10, 0.75 at step 100 |
 
-## Prerequisites
+This was a short run to prove the pipeline. The model has not been scored on a held-out test set, so the falling loss does not show that its answers are better than the base model's.
 
-- Python 3.11+
-- [uv](https://github.com/astral-sh/uv) (for ultra-fast dependency management)
-- CUDA-compatible GPU (recommended for training and inference)
+## Try it
 
-## Setup
-
-```bash
-# Set up virtual environment and install dependencies
-make setup
-
-# Create a .env file and add your Hugging Face Token
-echo "HF_TOKEN=your_token_here" > .env
-```
-
-## Usage
-
-You can use the provided `Makefile` to easily run different stages of the pipeline:
-
-1. **Prepare Data**
-   ```bash
-   make data
-   ```
-
-2. **Build Knowledge Base Vector DB**
-   ```bash
-   make db
-   ```
-
-3. **Train the LoRA Adapter**
-   ```bash
-   make train
-   ```
-
-4. **Evaluate the Model**
-   ```bash
-   make eval
-   ```
-
-5. **Start the API Server**
-   ```bash
-   make serve
-   ```
-
-## Development
-
-Run tests and linters to ensure code quality:
+You need Python 3.11 or later and [uv](https://github.com/astral-sh/uv). The app uses an NVIDIA GPU or Apple silicon when available, and otherwise the CPU. The first run downloads the base model.
 
 ```bash
-make test
-make lint
+git clone https://github.com/Yaiphaba189/LLM-FT
+cd LLM-FT
+uv sync
+make run-app
 ```
 
-## Docker
-
-Build and run the API using Docker:
+## Train your own adapter
 
 ```bash
-docker build -t llm-ft-api .
-docker run --gpus all -p 8000:8000 --env-file .env llm-ft-api
+uv run python -m src.train_peft --data data/code_alpaca_20k.json --output adapters/my_adapter
 ```
+
+To chat with it, set `ADAPTER_PATH=adapters/my_adapter` in a `.env` file. You can also set `MAX_STEPS`, `LEARNING_RATE` and the other options in [`src/config.py`](src/config.py) there.
+
+`make data` writes a two-example sample file that shows the expected format. It is not enough to train on.
+
+## Code
+
+| File | What it does |
+| --- | --- |
+| [`src/train_peft.py`](src/train_peft.py) | Formats the data as chats and trains the adapter |
+| [`src/app_streamlit.py`](src/app_streamlit.py) | Chat app |
+| [`src/config.py`](src/config.py) | Settings, with `.env` overrides |
+| [`src/data_prep.py`](src/data_prep.py) | Writes the sample data file |
+| [`src/api_server.py`](src/api_server.py) | FastAPI server, **not working yet** |
+
+## Not finished
+
+- **API server:** it imports a retrieval module that is not in this repository, so it does not start.
+- **Evaluation:** compare the adapter with the base model on held-out examples.
